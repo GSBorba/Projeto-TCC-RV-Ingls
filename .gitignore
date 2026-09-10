@@ -105,3 +105,50 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+# ---------------------------------------------------------------------------
+# Packs da Asset Store (nao versionados: ~1,4 GB)
+# Reimportar pela Asset Store / Package Manager apos o clone. Os GUIDs sao
+# preservados pelo .unitypackage, entao as referencias das cenas voltam a
+# resolver desde que a MESMA versao do pack seja importada. Ver README.md.
+#
+# EXCECAO: BK_AlchemistHouse E versionado (1,5 GB). Ele carrega correcoes
+# feitas a mao que se perdem a cada reimportacao - o collider do DragonSkull
+# e os 3 materiais convertidos de GrabPass para URP. Ver README.md.
+# ---------------------------------------------------------------------------
+/[Aa]ssets/AlchemyLabProps/
+/[Aa]ssets/AlchemyLabProps.meta
+/[Aa]ssets/FANTASTIC - Dungeon Pack/
+/[Aa]ssets/FANTASTIC - Dungeon Pack.meta
+/[Aa]ssets/Fantastic Dungeon Pack/
+/[Aa]ssets/Fantastic Dungeon Pack.meta
+/[Aa]ssets/Furniture/
+/[Aa]ssets/Furniture.meta
+/[Aa]ssets/Multistory Dungeons 2/
+/[Aa]ssets/Multistory Dungeons 2.meta
+
+# Instaladores .unitypackage que vem dentro dos packs (nao sao necessarios)
+*.unitypackage
+
+# ---------------------------------------------------------------------------
+# Wit.ai
+# ---------------------------------------------------------------------------
+# Decisao (2026-09-09): a config do Wit E versionada, incluindo o SERVER TOKEN
+# em ProjectSettings/wit.config, porque este repositorio e PRIVADO e assim
+# qualquer clone ja abre funcionando. O server token da acesso de gerenciamento
+# ao app no Wit.ai (treinar, exportar, apagar).
+#
+# ATENCAO: se um dia este repo virar PUBLICO, gere um token novo no painel do
+# Wit.ai ANTES. Tornar publico depois nao adianta apagar o arquivo - o token
+# fica no historico do git para sempre.
+
+# ---------------------------------------------------------------------------
+# Lixo local
+# ---------------------------------------------------------------------------
+# Backups de edicao manual de assets
+*.bak
+# Geradas pelo build (Burst / backup do Android)
+*_BurstDebugInformation_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+# Solution file novo do VS (companheiro do *.sln, ja ignorado acima)
+*.slnx

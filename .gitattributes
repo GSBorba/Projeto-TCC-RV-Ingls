@@ -7,7 +7,19 @@
 # and distributed under MIT License.
 
 # Define macros (only works in top-level gitattributes files)
-[attr]lfs               filter=lfs diff=lfs merge=lfs -text
+#
+# Git LFS DESLIGADO neste repositorio (decisao de 2026-09-09).
+# O template da Unity manda todos os binarios para o LFS, mas este projeto
+# versiona os assets do BK_AlchemistHouse: seriam 1,64 GB em 700 arquivos,
+# contra a cota gratuita do GitHub de 1 GB de storage e 1 GB/mes de banda.
+# Com o LFS ligado o push seria recusado por cota.
+#
+# O macro continua existindo e marcando os binarios como -text (impede que o
+# core.autocrlf=true corrompa PNG/FBX na conversao de fim de linha), mas sem
+# o filtro. As centenas de linhas "*.png lfs" abaixo seguem valendo e passam
+# a significar apenas "isto e binario". Para religar o LFS, basta devolver
+# "filter=lfs diff=lfs merge=lfs" nesta linha.
+[attr]lfs               -text
 [attr]unity-json        eol=lf linguist-language=json
 [attr]unity-yaml        merge=unityyamlmerge eol=lf linguist-language=yaml
 
