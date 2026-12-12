@@ -5,8 +5,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Lets one character answer the player out loud, with the answer shown in a speech bubble over
-/// its head.
+/// Lets one character answer the player out loud, with the answer shown in a speech bubble beside
+/// its head and what the player said in another one on the other side.
 ///
 /// The character only listens while the player is standing inside its talk zone: a small circle
 /// in front of it, drawn on the floor so it is obvious where a conversation can happen. When the
@@ -50,7 +50,7 @@ public class CharacterVoiceResponder : MonoBehaviour
 
     [Header("Character")]
     [SerializeField]
-    [Tooltip("Name used in the logs and the debug caption. Left empty, the GameObject's name is used.")]
+    [Tooltip("Name used in the logs and written on the character's speech bubble. Left empty, the GameObject's name is used.")]
     private string characterName;
 
     [SerializeField]
@@ -89,6 +89,10 @@ public class CharacterVoiceResponder : MonoBehaviour
     private float zoneForwardOffset = 0.8f;
 
     [SerializeField]
+    [Tooltip("Height in meters of the talk zone above the character's floor. The player's head has to be between that floor and this height, so someone on the floor below or above, right under or over the circle, is not heard.")]
+    private float zoneHeight = 2.5f;
+
+    [SerializeField]
     [Tooltip("Draws the talk zone on the floor. Debug aid — turn it off once the zones are placed.")]
     private bool showZone = true;
 
@@ -96,10 +100,14 @@ public class CharacterVoiceResponder : MonoBehaviour
     [Tooltip("Color of the drawn talk zone.")]
     private Color zoneColor = new Color(0.25f, 0.85f, 1f, 0.28f);
 
-    [Header("Speech bubble")]
+    [Header("Speech bubbles")]
     [SerializeField]
-    [Tooltip("Meters above the character's feet the speech bubble floats. Roughly head height plus a little.")]
-    private float bubbleHeight = 2.05f;
+    [Tooltip("Meters above the character's feet of the bottom edge of the two speech bubbles, which sit on either side of the head and grow upward. Roughly chin height.")]
+    private float bubbleHeight = 1.6f;
+
+    [SerializeField]
+    [Tooltip("Color of this character's speech bubble. Left fully transparent, each character in the scene is given a different one automatically.")]
+    private Color bubbleColor = new Color(0f, 0f, 0f, 0f);
 
     [Header("Voice playback")]
     [SerializeField]
@@ -195,7 +203,7 @@ public class CharacterVoiceResponder : MonoBehaviour
 
     private void Start()
     {
-        bubble = CharacterSpeechBubble.Create(characterRoot, bubbleHeight);
+        bubble = CharacterSpeechBubble.Create(characterRoot, bubbleHeight, DisplayName, ResolveBubbleColor());
 
         if (voiceSource == null)
         {
@@ -217,6 +225,7 @@ public class CharacterVoiceResponder : MonoBehaviour
             return;
         }
 
+        appVoiceExperience.VoiceEvents.OnPartialTranscription.AddListener(HandlePartialTranscription);
         appVoiceExperience.VoiceEvents.OnFullTranscription.AddListener(HandleFullTranscription);
     }
 
@@ -224,12 +233,68 @@ public class CharacterVoiceResponder : MonoBehaviour
     {
         ActiveResponders.Remove(this);
 
+        if (bubble != null)
+        {
+            bubble.SetPlayerPresent(false);
+        }
+
         if (appVoiceExperience == null)
         {
             return;
         }
 
+        appVoiceExperience.VoiceEvents.OnPartialTranscription.RemoveListener(HandlePartialTranscription);
         appVoiceExperience.VoiceEvents.OnFullTranscription.RemoveListener(HandleFullTranscription);
+    }
+
+    private void Update()
+    {
+        if (bubble == null)
+        {
+            return;
+        }
+
+        // The player's bubble belongs to whichever character would answer them right now, which is
+        // the same test the answer itself goes through.
+        bubble.SetPlayerPresent(TryGetPlayerDistance(out float distance) && IsNearestListener(distance));
+    }
+
+    /// <summary>
+    /// Picks the accent color of this character's speech bubble: the one set in the Inspector, or
+    /// else one from the shared palette that no other character in the scene gets.
+    /// </summary>
+    private Color ResolveBubbleColor()
+    {
+        if (bubbleColor.a > 0f)
+        {
+            return bubbleColor;
+        }
+
+        // Ranking by name rather than by creation order keeps each character on the same color from
+        // one run to the next, and after the menu's "Restart".
+        int rank = 0;
+
+        foreach (CharacterVoiceResponder other in FindObjectsByType<CharacterVoiceResponder>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (other != this && string.CompareOrdinal(other.DisplayName, DisplayName) < 0)
+            {
+                rank++;
+            }
+        }
+
+        return CharacterSpeechBubble.Palette[rank % CharacterSpeechBubble.Palette.Length];
+    }
+
+    private void HandlePartialTranscription(string transcription)
+    {
+        // Empty partials arrive routinely between utterances, and while this character is talking
+        // the microphone is mostly hearing the character.
+        if (bubble == null || string.IsNullOrWhiteSpace(transcription) || Time.time < ignoreTranscriptionsUntil)
+        {
+            return;
+        }
+
+        bubble.ShowPlayerPartial(transcription);
     }
 
     private void HandleFullTranscription(string transcription)
@@ -288,7 +353,10 @@ public class CharacterVoiceResponder : MonoBehaviour
 
         if (bubble != null)
         {
-            bubble.Show(answer, bubbleSeconds);
+            // The question stays up beside its answer for just as long, so the two read as one
+            // exchange.
+            bubble.ShowPlayerFinal(transcription, bubbleSeconds);
+            bubble.ShowReply(answer, bubbleSeconds);
         }
 
         PlayVoiceLine(voiceLine);
@@ -395,9 +463,17 @@ public class CharacterVoiceResponder : MonoBehaviour
             return false;
         }
 
-        // Horizontal only: the player's head height and the character's floor height have nothing
-        // to do with whether the two are standing close enough to talk.
         Vector3 offset = head.position - ZoneCenter;
+
+        // The zone is a cylinder standing on the character's floor. Without this height check it
+        // would reach through floors: a player in the cellar right below a character was heard.
+        if (offset.y < 0f || offset.y > zoneHeight)
+        {
+            return false;
+        }
+
+        // Distance itself is horizontal only: how tall the player is, or whether they crouch, has
+        // nothing to do with whether the two are standing close enough to talk.
         offset.y = 0f;
 
         distance = offset.magnitude;
@@ -500,9 +576,26 @@ public class CharacterVoiceResponder : MonoBehaviour
             : (transform.childCount > 0 ? transform.GetChild(0) : transform);
 
         Vector3 center = root.position + root.forward * zoneForwardOffset;
+        Vector3 top = center + Vector3.up * zoneHeight;
 
+        // The real shape of the zone: a cylinder from the floor up to zoneHeight.
         Gizmos.color = new Color(zoneColor.r, zoneColor.g, zoneColor.b, 1f);
-        Gizmos.DrawWireSphere(center, zoneRadius);
+        const int Segments = 32;
+        for (int i = 0; i < Segments; i++)
+        {
+            float a0 = i * Mathf.PI * 2f / Segments;
+            float a1 = (i + 1) * Mathf.PI * 2f / Segments;
+            Vector3 p0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * zoneRadius;
+            Vector3 p1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * zoneRadius;
+            Gizmos.DrawLine(center + p0, center + p1);
+            Gizmos.DrawLine(top + p0, top + p1);
+
+            if (i % (Segments / 4) == 0)
+            {
+                Gizmos.DrawLine(center + p0, top + p0);
+            }
+        }
+
         Gizmos.DrawLine(root.position, center);
     }
 }

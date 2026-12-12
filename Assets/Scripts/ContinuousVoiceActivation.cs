@@ -20,6 +20,10 @@ public class ContinuousVoiceActivation : MonoBehaviour
     [Tooltip("The AppVoiceExperience component to keep continuously activated.")]
     private AppVoiceExperience appVoiceExperience;
 
+    private const float IdleSecondsBeforeRetry = 1f;
+
+    private float idleSeconds;
+
     private void OnEnable()
     {
         if (appVoiceExperience == null)
@@ -54,6 +58,37 @@ public class ContinuousVoiceActivation : MonoBehaviour
         appVoiceExperience.VoiceEvents.OnResponse.RemoveListener(LogResponse);
         appVoiceExperience.VoiceEvents.OnError.RemoveListener(LogError);
         appVoiceExperience.VoiceEvents.OnAborted.RemoveListener(LogAborted);
+
+        // The Voice SDK does not end the running request when its service is disabled or destroyed:
+        // the request lives on the SDK's DontDestroyOnLoad web socket client, so after a scene reload
+        // (the menu's "Restart") it was left open with no audio feeding it while the new scene's
+        // service tried to start its own. Ending it here hands the next scene a clean connection.
+        appVoiceExperience.DeactivateAndAbortRequest();
+    }
+
+    private void Update()
+    {
+        if (appVoiceExperience == null)
+        {
+            return;
+        }
+
+        // The loop is otherwise driven only by OnRequestCompleted, so a single Activate() that the
+        // SDK refuses (it just returns null, with no event) would stop the listening for good.
+        if (appVoiceExperience.Active)
+        {
+            idleSeconds = 0f;
+            return;
+        }
+
+        idleSeconds += Time.unscaledDeltaTime;
+
+        if (idleSeconds >= IdleSecondsBeforeRetry)
+        {
+            idleSeconds = 0f;
+            Debug.LogWarning($"{LogPrefix} Not listening for {IdleSecondsBeforeRetry}s. Re-activating.");
+            ActivateIfIdle();
+        }
     }
 
     private void ReActivate()
